@@ -11,19 +11,30 @@ import android.view.MotionEvent;
 import android.view.View;
 
 public final class MainMenuView extends View {
-    public interface PlayListener { void onPlay(); }
+    public interface PlayListener {
+        void onPlay();
+        default void onSettingsApplied(int graphics, int controls) {}
+    }
+
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final PlayListener listener;
     private int page = 0;
-    private int graphics = 2;
-    private int controls = 0;
+    private int graphics;
+    private int appliedGraphics;
+    private int controls;
     private final long startTime = System.nanoTime();
     private final RectF[] buttons = {new RectF(), new RectF(), new RectF(), new RectF()};
+    private final RectF backButton = new RectF();
 
     public MainMenuView(Context context, PlayListener listener) {
         super(context);
         this.listener = listener;
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        graphics = context.getSharedPreferences("doomsday_settings", Context.MODE_PRIVATE)
+                .getInt("graphics_quality", 1);
+        appliedGraphics = graphics;
+        controls = context.getSharedPreferences("doomsday_settings", Context.MODE_PRIVATE)
+                .getInt("controls", 0);
     }
 
     public boolean goBack() {
@@ -40,8 +51,7 @@ public final class MainMenuView extends View {
         paint(color);
         p.setTextSize(size);
         p.setTextAlign(align);
-        p.setTypeface(android.graphics.Typeface.create(
-                bold ? "sans-serif-condensed" : "sans-serif",
+        p.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",
                 bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
         c.drawText(value, x, y, p);
     }
@@ -66,8 +76,7 @@ public final class MainMenuView extends View {
     }
 
     private void drawDoomSilhouette(Canvas c, float w, float h, float bob) {
-        c.save();
-        c.translate(0, bob);
+        c.save(); c.translate(0, bob);
         float cx = w * .76f, scale = h / 700f;
         c.scale(scale, scale, cx, h * .52f);
         paint(0xff102c24);
@@ -130,6 +139,13 @@ public final class MainMenuView extends View {
                 0xfff3f3ef, Paint.Align.CENTER, true);
     }
 
+    private void drawBack(Canvas c, float w, float h) {
+        backButton.set(w * .055f, h * .055f, w * .20f, h * .13f);
+        paint(0xdd172229); c.drawRoundRect(backButton, 8, 8, p);
+        text(c, "VOLTAR", backButton.centerX(), backButton.centerY() + h * .012f,
+                h * .025f, 0xffd7dfda, Paint.Align.CENTER, true);
+    }
+
     private void drawMainMenu(Canvas c, float w, float h) {
         text(c, "DOOMSDAY", w * .065f, h * .22f, h * .105f, 0xfff1f1e9, Paint.Align.LEFT, true);
         text(c, "BATTLE", w * .068f, h * .30f, h * .065f, 0xffa83a42, Paint.Align.LEFT, true);
@@ -137,35 +153,45 @@ public final class MainMenuView extends View {
         button(c, w, h, 0, "JOGAR", h * .47f);
         button(c, w, h, 1, "OPÇÕES", h * .61f);
         button(c, w, h, 2, "DESENVOLVEDOR", h * .75f);
-        text(c, "ANDROID  •  1 VS 1", w * .07f, h * .94f, h * .018f, 0xff778582, Paint.Align.LEFT, false);
+        text(c, "ANDROID  •  1 VS 1", w * .07f, h * .94f, h * .018f, 0xff778582,
+                Paint.Align.LEFT, false);
     }
 
     private void drawOptions(Canvas c, float w, float h) {
-        text(c, "OPÇÕES", w * .065f, h * .20f, h * .10f, 0xfff1f1e9, Paint.Align.LEFT, true);
-        text(c, "GRÁFICOS", w * .07f, h * .34f, h * .035f, 0xffb8c4c0, Paint.Align.LEFT, true);
-        button(c, w, h, 0, graphics == 0 ? "BAIXO  ✓" : "BAIXO", h * .39f);
-        button(c, w, h, 1, graphics == 1 ? "MÉDIO  ✓" : "MÉDIO", h * .52f);
-        button(c, w, h, 2, graphics == 2 ? "ALTO  ✓" : "ALTO", h * .65f);
+        drawBack(c, w, h);
+        text(c, "OPÇÕES", w * .065f, h * .22f, h * .09f, 0xfff1f1e9, Paint.Align.LEFT, true);
+        text(c, "QUALIDADE GRÁFICA", w * .07f, h * .32f, h * .03f,
+                0xffb8c4c0, Paint.Align.LEFT, true);
+        button(c, w, h, 0, graphics == 0 ? "MÉDIO  ✓" : "MÉDIO", h * .36f);
+        button(c, w, h, 1, graphics == 1 ? "ALTO  ✓" : "ALTO", h * .48f);
+        button(c, w, h, 2, graphics == 2 ? "EXTREMO  ✓" : "EXTREMO", h * .60f);
         text(c, controls == 0 ? "CONTROLES: TOQUE CLÁSSICO" : "CONTROLES: TOQUE ALTERNATIVO",
-                w * .07f, h * .84f, h * .022f, 0xffd7dfda, Paint.Align.LEFT, true);
-        text(c, "TOQUE NESTA LINHA PARA ALTERNAR", w * .07f, h * .88f,
+                w * .07f, h * .78f, h * .022f, 0xffd7dfda, Paint.Align.LEFT, true);
+        text(c, "TOQUE NESTA LINHA PARA ALTERNAR", w * .07f, h * .815f,
                 h * .016f, 0xff8f9b9c, Paint.Align.LEFT, false);
-        button(c, w, h, 3, "VOLTAR", h * .89f);
+        button(c, w, h, 3, appliedGraphics == graphics ? "APLICAR  ✓" : "APLICAR", h * .86f);
+        text(c, appliedGraphics == graphics ? "CONFIGURAÇÃO APLICADA" : "ALTERAÇÕES PENDENTES",
+                w * .07f, h * .975f, h * .014f, 0xff8f9b9c, Paint.Align.LEFT, false);
     }
 
     private void drawDeveloper(Canvas c, float w, float h) {
-        text(c, "DESENVOLVEDOR", w * .065f, h * .19f, h * .075f, 0xfff1f1e9, Paint.Align.LEFT, true);
-        text(c, "CRIADOR", w * .07f, h * .32f, h * .026f, 0xffa83a42, Paint.Align.LEFT, true);
-        text(c, "MAICON", w * .07f, h * .40f, h * .065f, 0xffffffff, Paint.Align.LEFT, true);
-        text(c, "MENSAGEM DO CRIADOR", w * .07f, h * .53f, h * .025f, 0xffb8c4c0, Paint.Align.LEFT, true);
-        String[] lines = {"Por favor, não me processem.",
+        drawBack(c, w, h);
+        text(c, "DESENVOLVEDOR", w * .065f, h * .22f, h * .075f, 0xfff1f1e9,
+                Paint.Align.LEFT, true);
+        text(c, "CRIADOR", w * .07f, h * .34f, h * .026f, 0xffa83a42, Paint.Align.LEFT, true);
+        text(c, "MAICON", w * .07f, h * .42f, h * .065f, 0xffffffff, Paint.Align.LEFT, true);
+        text(c, "MENSAGEM DO CRIADOR", w * .07f, h * .55f, h * .025f,
+                0xffb8c4c0, Paint.Align.LEFT, true);
+        String[] lines = {
+                "Por favor, não me processem.",
                 "Fiz esse jogo para ganhar dinheiro,",
                 "isso é fato, mas tenho apenas 13 anos.",
-                "Por favor, não me processem!"};
-        for (int i = 0; i < lines.length; i++)
-            text(c, lines[i], w * .07f, h * (.60f + i * .055f), h * .021f,
+                "Por favor, não me processem!"
+        };
+        for (int i = 0; i < lines.length; i++) {
+            text(c, lines[i], w * .07f, h * (.62f + i * .055f), h * .021f,
                     0xffd7dfda, Paint.Align.LEFT, false);
-        button(c, w, h, 3, "VOLTAR", h * .87f);
+        }
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -173,16 +199,25 @@ public final class MainMenuView extends View {
         float x = e.getX(), y = e.getY(), w = getWidth(), h = getHeight();
         if (x < w * .04f || x > w * .41f) return true;
         if (page == 0) {
-            if (buttons[0].contains(x, y)) { if (listener != null) listener.onPlay(); }
-            else if (buttons[1].contains(x, y)) page = 1;
+            if (buttons[0].contains(x, y)) {
+                if (listener != null) listener.onPlay();
+            } else if (buttons[1].contains(x, y)) page = 1;
             else if (buttons[2].contains(x, y)) page = 2;
+        } else if (backButton.contains(x, y)) {
+            page = 0;
         } else if (page == 1) {
             if (buttons[0].contains(x, y)) graphics = 0;
             else if (buttons[1].contains(x, y)) graphics = 1;
             else if (buttons[2].contains(x, y)) graphics = 2;
-            else if (y >= h * .81f && y < h * .89f) controls = 1 - controls;
-            else if (buttons[3].contains(x, y)) page = 0;
-        } else if (page == 2 && buttons[3].contains(x, y)) page = 0;
+            else if (y >= h * .755f && y <= h * .825f) controls = 1 - controls;
+            else if (buttons[3].contains(x, y)) {
+                appliedGraphics = graphics;
+                getContext().getSharedPreferences("doomsday_settings", Context.MODE_PRIVATE)
+                        .edit().putInt("graphics_quality", graphics)
+                        .putInt("controls", controls).apply();
+                if (listener != null) listener.onSettingsApplied(graphics, controls);
+            }
+        }
         invalidate();
         return true;
     }
