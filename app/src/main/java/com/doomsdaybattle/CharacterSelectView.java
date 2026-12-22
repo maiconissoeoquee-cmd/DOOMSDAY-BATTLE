@@ -79,16 +79,17 @@ public final class CharacterSelectView extends View {
             RectF r = cards[i];
             r.set(w * .055f, top + i * h * .135f,
                     w * .405f, top + i * h * .135f + cardHeight);
-            fill(i == selected ? 0xff762c38 : 0xdd1b2730);
+            boolean available = i == 0;
+            fill(i == selected ? 0xff762c38 : (available ? 0xdd1b2730 : 0xaa10161c));
             c.drawRoundRect(r, 10, 10, p);
-            fill(i == selected ? 0xffffb1a8 : 0xff46535d);
+            fill(i == selected ? 0xffffb1a8 : (available ? 0xff46535d : 0xff30383d));
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(i == selected ? 3f : 1.2f);
             c.drawRoundRect(r, 10, 10, p); p.setStyle(Paint.Style.FILL);
             drawText(c, NAMES[i], r.left + w * .025f, r.centerY() + h * .014f,
-                    h * .031f, 0xfff3f1ec, Paint.Align.LEFT, true);
-            drawText(c, i == selected ? "SELECIONADO" : "TOQUE PARA ESCOLHER",
+                    h * .031f, available ? 0xfff3f1ec : 0xff899196, Paint.Align.LEFT, true);
+            drawText(c, i == selected ? "DISPONÍVEL  •  SELECIONADO" : "FUTURAMENTE",
                     r.left + w * .025f, r.bottom - h * .014f, h * .014f,
-                    i == selected ? 0xffffc0a9 : 0xff9da9aa, Paint.Align.LEFT, false);
+                    i == selected ? 0xffffc0a9 : 0xff778187, Paint.Align.LEFT, false);
         }
 
         drawSelectedPoster(c, w, h, selected);
@@ -197,9 +198,8 @@ public final class CharacterSelectView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (e.getAction() != MotionEvent.ACTION_UP) return true;
         float x = e.getX(), y = e.getY();
-        for (int i = 0; i < cards.length; i++) {
-            if (cards[i].contains(x, y)) { selected = i; invalidate(); return true; }
-        }
+        if (cards[0].contains(x, y)) { selected = 0; invalidate(); return true; }
+        // Other roster slots are visible previews, not selectable fighters yet.
         if (back.contains(x, y)) goBack();
         else if (next.contains(x, y) && listener != null) listener.onContinue(selected);
         return true;
