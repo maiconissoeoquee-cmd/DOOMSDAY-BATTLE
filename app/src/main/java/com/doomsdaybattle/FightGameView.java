@@ -14,7 +14,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.google.android.filament.Engine;
-import com.google.android.filament.Filament;
 import com.google.android.filament.Skybox;
 import com.google.android.filament.TransformManager;
 import com.google.android.filament.android.UiHelper;
@@ -52,7 +51,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private Skybox skybox;
     private int playerRootInstance;
     private int cpuRootInstance;
+    private int cityArenaRootInstance;
+    private int ruinsArenaRootInstance;
     private boolean rendererReady;
+    private boolean modelReady;
     private boolean active;
     private boolean systemPaused;
     private boolean matchOver;
@@ -71,6 +73,11 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private int cpuRounds;
     private int selectedMap;
     private int graphicsQuality = 1;
+    private int controlScheme;
+    private float modelProgress;
+    private float hitFlashTime;
+    private float hitFlashX;
+    private float hitFlashY;
     private float elapsed;
     private float lastFrameSeconds;
     private float playerMoveHeld;
@@ -132,6 +139,11 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (rendererReady) configureGraphics();
     }
 
+    public void setControlScheme(int scheme) {
+        controlScheme = Math.max(0, Math.min(1, scheme));
+        hud.invalidate();
+    }
+
     public void start(int character, int map) {
         selectedMap = Math.max(0, Math.min(1, map));
         active = true;
@@ -148,6 +160,20 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         active = false;
         paused = false;
         choreographer.removeFrameCallback(this);
+    }
+
+    public void releaseRenderer() {
+        stopGame();
+        if (viewer != null) {
+            try { viewer.destroy(); } catch (Exception ignored) { }
+        }
+        viewer = null;
+        asset = null;
+        animator = null;
+        skybox = null;
+        rendererReady = false;
+        modelReady = false;
+        loading = false;
     }
 
     public void pauseGame() {
@@ -201,15 +227,20 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
 
             int playerRoot = asset.getFirstEntityByName("Fight_Deadpool_Root");
             int cpuRoot = asset.getFirstEntityByName("Fight_DoctorDoom_Root");
-            if (playerRoot == 0 || cpuRoot == 0) {
-                throw new IllegalStateException("As raízes dos dois lutadores não foram encontradas no GLB combinado.");
+            int cityArenaRoot = asset.getFirstEntityByName("Fight_Arena_Root");
+            int ruinsArenaRoot = asset.getFirstEntityByName("Fight_Arena_Ruins_Root");
+            if (playerRoot == 0 || cpuRoot == 0 || cityArenaRoot == 0 || ruinsArenaRoot == 0) {
+                throw new IllegalStateException("O GLB precisa conter os dois lutadores e as duas arenas.");
             }
 
             TransformManager tm = engine.getTransformManager();
             playerRootInstance = tm.getInstance(playerRoot);
             cpuRootInstance = tm.getInstance(cpuRoot);
-            if (playerRootInstance == 0 || cpuRootInstance == 0) {
-                throw new IllegalStateException("Os nós raiz não possuem TransformManager.");
+            cityArenaRootInstance = tm.getInstance(cityArenaRoot);
+            ruinsArenaRootInstance = tm.getInstance(ruinsArenaRoot);
+            if (playerRootInstance == 0 || cpuRootInstance == 0
+                    || cityArenaRootInstance == 0 || ruinsArenaRootInstance == 0) {
+                throw new IllegalStateException("Um ou mais nós da cena não possuem TransformManager.");
             }
 
             player.clipIndex = findAnimation("Deadpool_Idle");
@@ -219,11 +250,20 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             }
 
             rendererReady = true;
+            modelReady = false;
+            modelProgress = 0f;
             configureGraphics();
             applyRootTransforms();
         } catch (Exception ex) {
             loadError = ex.getClass().getSimpleName() + ": " + ex.getMessage();
             rendererReady = false;
+            modelReady = false;
+            if (viewer != null) {
+                try { viewer.destroy(); } catch (Exception ignored) { }
+                viewer = null;
+                asset = null;
+                animator = null;
+            }
         } finally {
             loading = false;
             hud.invalidate();
@@ -244,9 +284,27 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (viewer == null) return;
         com.google.android.filament.View view = viewer.getView();
         view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
+        view.setSampleCount(graphicsQuality == 2 ? 4 : graphicsQuality == 1 ? 2 : 1);
         view.setShadowingEnabled(graphicsQuality >= 1);
         view.setPostProcessingEnabled(graphicsQuality >= 1);
-        // The quality selection also controls render scale through the view's dynamic resolution.
+
+        com.google.android.filament.View.AmbientOcclusionOptions ao =
+                new com.google.android.filament.View.AmbientOcclusionOptions();
+        ao.enabled = graphicsQuality >= 1;
+        ao.radius = graphicsQuality == 2 ? 0.34f : 0.22f;
+        ao.intensity = graphicsQuality == 2 ? 1.15f : 0.8f;
+        ao.quality = graphicsQuality == 2
+                ? com.google.android.filament.QualityLevel.HIGH
+                : com.google.android.filament.QualityLevel.MEDIUM;
+        view.setAmbientOcclusionOptions(ao);
+
+        com.google.android.filament.View.BloomOptions bloom =
+                new com.google.android.filament.View.BloomOptions();
+        bloom.enabled = graphicsQuality == 2;
+        bloom.strength = 0.16f;
+        bloom.levels = 6;
+        view.setBloomOptions(bloom);
+
         com.google.android.filament.View.DynamicResolutionOptions resolution =
                 new com.google.android.filament.View.DynamicResolutionOptions();
         resolution.enabled = graphicsQuality == 0;
@@ -317,10 +375,24 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         lastFrameSeconds = now;
         elapsed += dt;
 
-        if (!paused && !matchOver && rendererReady) updateSimulation(dt);
         if (rendererReady && viewer != null) {
-            updateAnimations(dt);
-            viewer.render(frameTimeNanos);
+            if (modelReady) {
+                if (!paused && !matchOver) updateSimulation(dt);
+                updateAnimations(dt);
+            }
+            try {
+                viewer.render(frameTimeNanos);
+                if (!modelReady) {
+                    modelProgress = clamp(viewer.getProgress(), 0f, 1f);
+                    if (modelProgress >= 0.999f) {
+                        modelReady = true;
+                        applyRootTransforms();
+                    }
+                }
+            } catch (Exception ex) {
+                loadError = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+                modelReady = false;
+            }
         }
         hud.invalidate();
         choreographer.postFrameCallback(this);
@@ -329,6 +401,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private void updateSimulation(float dt) {
         if (bannerTime > 0f) bannerTime = Math.max(0f, bannerTime - dt);
         if (messageTime > 0f) messageTime = Math.max(0f, messageTime - dt);
+        if (hitFlashTime > 0f) hitFlashTime = Math.max(0f, hitFlashTime - dt);
         if (matchOver) return;
         if (bannerTime > 0f) return;
         if (hud.moveAxis != 0f) playerMoveHeld += dt;
@@ -414,6 +487,20 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             cpu.action = IDLE;
             cpu.clipTime = 0f;
         }
+        boolean playerWindup = player.action == JAB || player.action == CROSS
+                || player.action == HEAVY || player.action == KICK || player.action == SPECIAL;
+        if (playerWindup && absolute < 1.45f && cpu.actionTime <= 0f
+                && random.nextFloat() < 0.24f) {
+            if (random.nextFloat() < 0.72f) {
+                playAction(cpu, BLOCK, 0.38f, 0, 0, 0, false);
+            } else {
+                playAction(cpu, DODGE, 0.58f, 0, 0, 0, false);
+                cpu.invulnerable = 0.28f;
+                cpu.x += cpu.x < player.x ? 0.28f : -0.28f;
+            }
+            return;
+        }
+
         cpuThink -= dt;
         if (cpuThink > 0f) {
             if (random.nextFloat() < 0.012f) playAction(cpu, BLOCK, 0.42f, 0, 0, 0, false);
@@ -430,7 +517,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         } else if (roll < 0.36f) {
             playAction(cpu, DODGE, 0.58f, 0, 0, 0, false);
             cpu.invulnerable = 0.28f;
-            cpu.x += distance > 0f ? -0.28f : 0.28f;
+            cpu.x += cpu.x < player.x ? 0.28f : -0.28f;
         } else if (roll < 0.53f) {
             attack(cpu, KICK);
         } else if (roll < 0.73f) {
@@ -453,6 +540,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             player.x -= direction * push;
             cpu.x += direction * push;
         }
+        player.x = clamp(player.x, -2.35f, 2.35f);
+        cpu.x = clamp(cpu.x, -2.35f, 2.35f);
     }
 
     private void processAttack(Fighter attacker, Fighter defender) {
@@ -462,31 +551,37 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         float distance = Math.abs(attacker.x - defender.x);
         if (distance > attacker.attackRange || defender.invulnerable > 0f || defender.knockedOut) return;
 
-        float damage = attacker.attackDamage;
-        if (defender.blocking || defender.action == BLOCK) {
-            damage = Math.max(1.25f, damage * 0.16f);
+        boolean blocked = defender.blocking || defender.action == BLOCK;
+        float damage = FightRules.resolveDamage(attacker.attackDamage, blocked,
+                defender.airborne, attacker.action == SPECIAL);
+        if (blocked) {
             defender.meter = Math.min(100f, defender.meter + 9f);
             message = "BLOQUEIO";
             messageTime = 0.45f;
-        } else if (defender.airborne && attacker.action != SPECIAL) {
-            damage *= 0.62f;
         } else {
             message = attacker == player ? "ACERTO!" : "GOLPE DO DESTINO";
             messageTime = 0.42f;
             defender.action = HIT;
             defender.clipTime = 0f;
             defender.actionTime = 0.38f;
+            defender.actionDuration = 0.38f;
             defender.blocking = false;
             defender.airborne = false;
+            defender.attackPending = false;
+            defender.hitConnected = true;
             defender.invulnerable = 0.12f;
             defender.x += attacker.x < defender.x ? 0.14f : -0.14f;
+            hitFlashTime = 0.18f;
+            hitFlashX = attacker == player ? 0.60f : 0.40f;
+            hitFlashY = 0.49f - defender.vertical * 0.10f;
         }
         defender.hp = Math.max(0f, defender.hp - damage);
         attacker.meter = Math.min(100f, attacker.meter + (damage > 3f ? 13f : 5f));
     }
 
     private void finishRoundByTiebreak() {
-        if (player.meter >= cpu.meter) finishRound(false, true);
+        int winner = FightRules.compareRound(player.hp, cpu.hp, player.meter, cpu.meter);
+        if (winner == FightRules.PLAYER_WINS) finishRound(false, true);
         else finishRound(true, false);
     }
 
@@ -496,6 +591,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             if (player.hp <= cpu.hp) playerLost = true;
             else playerLost = false;
         }
+        player.knockedOut = playerLost;
+        cpu.knockedOut = cpuLost;
         if (playerLost) cpuRounds++;
         else playerRounds++;
 
@@ -544,28 +641,12 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private void attack(Fighter fighter, int type) {
         if (fighter.actionTime > 0f && fighter.action != IDLE && fighter.action != WALK
                 && fighter.action != RUN && fighter.action != BLOCK) return;
-        switch (type) {
-            case JAB:
-                fighter.attackDamage = 7.5f; fighter.hitAt = 0.19f;
-                fighter.attackRange = 1.10f; playAction(fighter, JAB, 0.48f, fighter.hitAt,
-                        fighter.attackDamage, fighter.attackRange, true); break;
-            case CROSS:
-                fighter.attackDamage = 10f; fighter.hitAt = 0.23f;
-                fighter.attackRange = 1.18f; playAction(fighter, CROSS, 0.59f, fighter.hitAt,
-                        fighter.attackDamage, fighter.attackRange, true); break;
-            case HEAVY:
-                fighter.attackDamage = 15f; fighter.hitAt = 0.31f;
-                fighter.attackRange = 1.22f; playAction(fighter, HEAVY, 0.70f, fighter.hitAt,
-                        fighter.attackDamage, fighter.attackRange, true); break;
-            case KICK:
-                fighter.attackDamage = 12f; fighter.hitAt = 0.29f;
-                fighter.attackRange = 1.30f; playAction(fighter, KICK, 0.66f, fighter.hitAt,
-                        fighter.attackDamage, fighter.attackRange, true); break;
-            case SPECIAL:
-                fighter.attackDamage = 24f; fighter.hitAt = 0.52f;
-                fighter.attackRange = 1.55f; playAction(fighter, SPECIAL, 1.12f, fighter.hitAt,
-                        fighter.attackDamage, fighter.attackRange, true); break;
-        }
+        FightRules.AttackSpec spec = FightRules.attack(type);
+        if (spec == null) return;
+        fighter.moving = false;
+        fighter.running = false;
+        playAction(fighter, type, spec.duration, spec.hitTime,
+                spec.damage, spec.range, true);
     }
 
     private void playAction(Fighter fighter, int action, float duration, float hitAt,
@@ -614,7 +695,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (action == DODGE) {
             playAction(player, DODGE, 0.58f, 0, 0, 0, false);
             player.invulnerable = 0.36f;
-            player.x -= 0.34f;
+            player.x += player.x < cpu.x ? -0.34f : 0.34f;
         } else if (action == JUMP) {
             playAction(player, JUMP, 0.82f, 0, 0, 0, false);
             player.invulnerable = 0.16f;
@@ -686,10 +767,12 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private void applyRootTransforms() {
         if (!rendererReady || viewer == null) return;
         TransformManager tm = viewer.getEngine().getTransformManager();
-        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical,
-                (float)Math.PI * 0.5f, 0.78f));
-        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical,
-                (float)-Math.PI * 0.5f, 1.0f));
+        float playerYaw = cpu.x >= player.x ? (float)Math.PI * 0.5f : (float)-Math.PI * 0.5f;
+        float cpuYaw = player.x >= cpu.x ? (float)Math.PI * 0.5f : (float)-Math.PI * 0.5f;
+        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, playerYaw, 0.78f));
+        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, cpuYaw, 1.0f));
+        tm.setTransform(cityArenaRootInstance, rootMatrix(0f, 0f, 0f, selectedMap == 0 ? 1f : 0f));
+        tm.setTransform(ruinsArenaRootInstance, rootMatrix(0f, 0f, 0f, selectedMap == 1 ? 1f : 0f));
     }
 
     private float[] rootMatrix(float x, float y, float yaw, float scale) {
@@ -792,6 +875,17 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             text(c, playerRounds + "  —  " + cpuRounds, w * 0.5f, h * 0.183f,
                     h * 0.023f, 0xffb8c5c5, Paint.Align.CENTER, true);
 
+            text(c, selectedMap == 0 ? "CIDADE NEON" : "BASE DOS VINGADORES EM RUÍNAS",
+                    w * 0.5f, h * 0.245f, h * 0.018f, 0xffa9b7b8, Paint.Align.CENTER, true);
+            if (hitFlashTime > 0f) {
+                float pulse = 1f - hitFlashTime / 0.18f;
+                float radius = h * (0.018f + pulse * 0.06f);
+                fill(0x99ffc879);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(h * 0.006f);
+                c.drawCircle(w * hitFlashX, h * hitFlashY, radius, p);
+                c.drawCircle(w * hitFlashX, h * hitFlashY, radius * 0.55f, p);
+                p.setStyle(Paint.Style.FILL);
+            }
             if (messageTime > 0f && !message.isEmpty()) {
                 text(c, message, w * 0.5f, h * 0.30f, h * 0.035f,
                         0xffffd5a5, Paint.Align.CENTER, true);
@@ -836,8 +930,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             // The lower HUD remains translucent so the actual 3D models stay visible.
             button(c, w * 0.105f, h * 0.865f, h * 0.075f, "◀", 0xff263847);
             button(c, w * 0.235f, h * 0.865f, h * 0.075f, "▶", 0xff263847);
-            button(c, w * 0.475f, h * 0.855f, h * 0.067f, "ESQ", 0xff293a48);
-            button(c, w * 0.585f, h * 0.855f, h * 0.067f, "PULO", 0xff293a48);
+            float dodgeX = controlScheme == 0 ? 0.475f : 0.585f;
+            float jumpX = controlScheme == 0 ? 0.585f : 0.475f;
+            button(c, w * dodgeX, h * 0.855f, h * 0.067f, "ESQ", 0xff293a48);
+            button(c, w * jumpX, h * 0.855f, h * 0.067f, "PULO", 0xff293a48);
             button(c, w * 0.710f, h * 0.705f, h * 0.078f, "SOCO", 0xff8d2e3a);
             button(c, w * 0.875f, h * 0.705f, h * 0.078f, "FORTE", 0xff9b4a27);
             button(c, w * 0.710f, h * 0.900f, h * 0.078f, "CHUTE", 0xff395c93);
@@ -879,8 +975,12 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             if (x > w * 0.925f && y < h * 0.20f) return 99;
             if (x < w * 0.17f && y > h * 0.75f) return -1;
             if (x >= w * 0.17f && x < w * 0.31f && y > h * 0.75f) return -2;
-            if (x > w * 0.43f && x < w * 0.53f && y > h * 0.75f) return DODGE;
-            if (x > w * 0.535f && x < w * 0.64f && y > h * 0.75f) return JUMP;
+            float dodgeLeft = controlScheme == 0 ? 0.43f : 0.535f;
+            float dodgeRight = controlScheme == 0 ? 0.53f : 0.64f;
+            float jumpLeft = controlScheme == 0 ? 0.535f : 0.43f;
+            float jumpRight = controlScheme == 0 ? 0.64f : 0.53f;
+            if (x > w * dodgeLeft && x < w * dodgeRight && y > h * 0.75f) return DODGE;
+            if (x > w * jumpLeft && x < w * jumpRight && y > h * 0.75f) return JUMP;
             if (x > w * 0.64f && x < w * 0.79f && y > h * 0.61f && y < h * 0.81f) return JAB;
             if (x > w * 0.80f && x < w * 0.95f && y > h * 0.61f && y < h * 0.81f) return HEAVY;
             if (x > w * 0.64f && x < w * 0.79f && y > h * 0.81f) return KICK;
@@ -921,6 +1021,13 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             int action = hit(x, y, getWidth(), getHeight());
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN
                     || e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+                if (!rendererReady && !loading) {
+                    loadError = "";
+                    initializeRenderer();
+                    invalidate();
+                    return true;
+                }
+                if (!modelReady) return true;
                 if (paused) {
                     paused = false;
                     invalidate();

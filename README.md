@@ -10,6 +10,10 @@ Jogo de luta 1v1 para Android, com câmera lateral 2.5D, personagens 3D e combat
 - Dois rigs GLB combinados em uma cena para permitir animação independente.
 - A cena de personagens é baixada pelo workflow de CI a partir do prerelease de assets.
 
+## Arena 3D e configuração
+
+A cena v5 contém duas arenas selecionáveis: Cidade Neon e Base dos Vingadores em Ruínas. O renderer oculta a arena não selecionada pelo nó raiz, sem remover os modelos ou as animações dos personagens. Médio, Alto e Extremo alteram escala dinâmica, sombras, pós-processamento, oclusão de ambiente, amostragem e bloom. O esquema alternativo troca a posição dos botões de esquiva e salto.
+
 ## Base de combate em implementação
 
 O runtime usa Filament/glTF para carregar malhas, materiais, texturas e animações esqueléticas. O combate inclui controles touch, movimentação lateral, corrida por pressão contínua, salto, esquiva, soco, cruzado, golpe forte, chute, defesa, especial, dano por janela de impacto, barra de energia, CPU, cronômetro e melhor de três rounds.
@@ -34,6 +38,10 @@ Os modelos de personagens foram fornecidos pelo usuário e são distribuídos no
 - Dr Doom V2 — Visiion: https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3
 
 A licença dos modelos não concede direitos sobre personagens, marcas ou universos de terceiros.
+
+## Testes automatizados
+
+`FightRulesTest` valida dados de ataque, redução por bloqueio, dano durante salto e desempate por vida/energia. O workflow Android Source Check executa os testes JVM antes da compilação Java/C++.
 
 ## Build e validação
 

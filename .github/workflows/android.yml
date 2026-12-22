@@ -18,13 +18,15 @@ jobs:
       - name: Download combined fight scene
         run: |
           mkdir -p app/src/main/assets
-          curl -fL --retry 3 "https://github.com/maiconissoeoquee-cmd/DOOMSDAY-BATTLE/releases/download/fight-assets-v0.1.0/doomsday_fighters_combat_v4.glb.gz" -o /tmp/fighters_combat.glb.gz
+          curl -fL --retry 3 "https://github.com/maiconissoeoquee-cmd/DOOMSDAY-BATTLE/releases/download/fight-assets-v0.1.0/doomsday_fighters_combat_v5.glb.gz" -o /tmp/fighters_combat.glb.gz
           gzip -dc /tmp/fighters_combat.glb.gz > app/src/main/assets/fighters_combat.glb
           test -s app/src/main/assets/fighters_combat.glb
           test "$(head -c 4 app/src/main/assets/fighters_combat.glb)" = "glTF"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run combat rules unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
       - name: Build APK
         run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4

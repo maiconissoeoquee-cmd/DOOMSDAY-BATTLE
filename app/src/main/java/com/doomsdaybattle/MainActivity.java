@@ -23,6 +23,10 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         fightView = new FightGameView(this);
         fightView.setVisibility(View.GONE);
+        fightView.setGraphicsQuality(getSharedPreferences("doomsday_settings", MODE_PRIVATE)
+                .getInt("graphics_quality", 1));
+        fightView.setControlScheme(getSharedPreferences("doomsday_settings", MODE_PRIVATE)
+                .getInt("controls", 0));
 
         menuView = new MainMenuView(this, new MainMenuView.PlayListener() {
             @Override public void onPlay() {
@@ -35,6 +39,7 @@ public final class MainActivity extends Activity {
                         .edit().putInt("graphics_quality", graphics)
                         .putInt("controls", controls).apply();
                 fightView.setGraphicsQuality(graphics);
+                fightView.setControlScheme(controls);
             }
         });
 
@@ -95,6 +100,11 @@ public final class MainActivity extends Activity {
         if (fightView != null && fightView.getVisibility() == View.VISIBLE) {
             fightView.resumeGame();
         }
+    }
+
+    @Override protected void onDestroy() {
+        if (fightView != null) fightView.releaseRenderer();
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {

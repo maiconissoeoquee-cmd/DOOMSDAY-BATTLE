@@ -18,3 +18,8 @@ As novas ações são animações-chave criadas sobre os ossos existentes; não 
 ## Runtime
 
 Filament carrega o GLB e atualiza o Animator. Os clipes dos dois personagens são aplicados no mesmo frame porque os canais de cada grupo de animação miram os ossos de um único personagem. A simulação do combate controla a posição lateral, janelas de impacto, dano, defesa, invulnerabilidade e IA da CPU.
+
+
+## Arenas v5
+
+A cena inclui dois nós de arena independentes: `Fight_Arena_Root` para Cidade Neon e `Fight_Arena_Ruins_Root` para a Base dos Vingadores em Ruínas. Apenas o nó da arena selecionada permanece visível; ambos compartilham o plano de combate e a câmera lateral.
