@@ -54,14 +54,42 @@ def main(path):
     require(0 <= scene_index < len(scenes), "default scene index invalid")
     scene_roots = set(scenes[scene_index].get("nodes", []))
     for name in ("Fight_Arena_Root", "Fight_Arena_Ruins_Root"):
-        require(by_name[name] in scene_roots, name + " not linked to default scene")
+        root_index = by_name[name]
+        require(root_index in scene_roots, name + " not linked to default scene")
+        mesh_index = nodes[root_index].get("mesh", -1)
+        require(0 <= mesh_index < len(doc.get("meshes", [])),
+                name + " is not a valid arena mesh root")
+
+    def subtree(root_index):
+        visited = set()
+        pending = [root_index]
+        while pending:
+            index = pending.pop()
+            if index in visited:
+                continue
+            visited.add(index)
+            pending.extend(nodes[index].get("children", []))
+        return visited
+
+    fighter_subtrees = {
+        "Deadpool": subtree(by_name["Fight_Deadpool_Root"]),
+        "DoctorDoom": subtree(by_name["Fight_DoctorDoom_Root"]),
+    }
 
     skins = doc.get("skins", [])
-    require(len(skins) >= 2, "expected two character skins")
+    require(len(skins) == 2, "expected exactly two character skins")
+    skin_owners = []
     for skin in skins:
-        joints = skin.get("joints", [])
+        joints = set(skin.get("joints", []))
         require(bool(joints), "skin has no joints")
         require(all(0 <= joint < len(nodes) for joint in joints), "skin has invalid joint")
+        matches = [owner for owner, hierarchy in fighter_subtrees.items()
+                   if joints.issubset(hierarchy)]
+        require(len(matches) == 1,
+                "skin joints must belong to exactly one fighter hierarchy")
+        skin_owners.append(matches[0])
+    require(set(skin_owners) == {"Deadpool", "DoctorDoom"},
+            "the two skins do not map one-to-one to the two fighters")
 
     accessors = doc.get("accessors", [])
     animations = doc.get("animations", [])
@@ -81,13 +109,23 @@ def main(path):
             for channel in anim["channels"]:
                 target = channel.get("target", {}).get("node", -1)
                 require(0 <= target < len(nodes), "bad target node in " + name)
+                require(target in fighter_subtrees[prefix],
+                        "animation " + name + " targets a node outside " + prefix)
 
     meshes = doc.get("meshes", [])
     materials = doc.get("materials", [])
     require(bool(meshes), "no meshes")
+    skinned_primitive_count = 0
     for mesh in meshes:
         for primitive in mesh.get("primitives", []):
-            for accessor in primitive.get("attributes", {}).values():
+            attributes = primitive.get("attributes", {})
+            has_joints = "JOINTS_0" in attributes
+            has_weights = "WEIGHTS_0" in attributes
+            require(has_joints == has_weights,
+                    "mesh " + str(mesh.get("name")) + " has incomplete skinning attributes")
+            if has_joints:
+                skinned_primitive_count += 1
+            for accessor in attributes.values():
                 require(0 <= accessor < len(accessors),
                         "bad vertex accessor in " + str(mesh.get("name")))
             if "indices" in primitive:
@@ -96,10 +134,13 @@ def main(path):
             if "material" in primitive:
                 require(0 <= primitive["material"] < len(materials),
                         "bad material index in " + str(mesh.get("name")))
+    require(skinned_primitive_count >= 2,
+            "expected skinned character mesh primitives with JOINTS_0 and WEIGHTS_0")
 
     print("GLB valid:", len(nodes), "nodes,", len(meshes), "meshes,",
-          len(skins), "skins,", len(animations), "animations, two arenas,",
-          "and 28 named combat clips.")
+          len(skins), "correctly owned skins,", len(animations), "animations,",
+          skinned_primitive_count, "skinned primitives, two arenas,",
+          "and 28 correctly targeted combat clips.")
 
 
 if __name__ == "__main__":
