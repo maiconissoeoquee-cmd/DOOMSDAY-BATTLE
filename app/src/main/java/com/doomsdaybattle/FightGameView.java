@@ -105,6 +105,11 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         int rootInstance;
         int action = IDLE;
         int clipIndex = -1;
+        int activeAnimationIndex = -1;
+        int previousAnimationIndex = -1;
+        float activeAnimationTime;
+        float previousAnimationTime;
+        float fadeRemaining;
         boolean attackPending;
         boolean hitConnected;
         boolean blocking;
@@ -361,6 +366,11 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         fighter.actionTime = 0f;
         fighter.actionDuration = 0f;
         fighter.clipTime = 0f;
+        fighter.activeAnimationIndex = -1;
+        fighter.previousAnimationIndex = -1;
+        fighter.activeAnimationTime = 0f;
+        fighter.previousAnimationTime = 0f;
+        fighter.fadeRemaining = 0f;
         fighter.vertical = 0f;
         fighter.hitAt = 0f;
         fighter.attackDamage = 0f;
@@ -731,8 +741,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         }
         chooseLocomotion(player, true);
         chooseLocomotion(cpu, false);
-        applyActorAnimation(player);
-        applyActorAnimation(cpu);
+        applyActorAnimation(player, dt);
+        applyActorAnimation(cpu, dt);
         animator.updateBoneMatrices();
     }
 
@@ -755,7 +765,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         }
     }
 
-    private void applyActorAnimation(Fighter f) {
+    private static final float ANIMATION_FADE_SECONDS = 0.14f;
+
+    private void applyActorAnimation(Fighter f, float dt) {
         int action = f.action;
         String suffix;
         switch (action) {
@@ -779,10 +791,31 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             index = animationIds.get(f.prefix + "Idle");
             if (index == null) return;
         }
+        if (f.activeAnimationIndex != index) {
+            f.previousAnimationIndex = f.activeAnimationIndex;
+            f.previousAnimationTime = f.activeAnimationTime;
+            f.fadeRemaining = f.previousAnimationIndex >= 0
+                    ? ANIMATION_FADE_SECONDS : 0f;
+            f.activeAnimationIndex = index;
+            f.activeAnimationTime = 0f;
+        }
+
         float duration = Math.max(0.05f, animator.getAnimationDuration(index));
         boolean looping = action == IDLE || action == WALK || action == RUN || action == BLOCK;
         float time = looping ? (f.clipTime % duration) : Math.min(f.clipTime, duration);
         animator.applyAnimation(index, time);
+
+        if (f.previousAnimationIndex >= 0 && f.fadeRemaining > 0f) {
+            float previousDuration = Math.max(0.05f,
+                    animator.getAnimationDuration(f.previousAnimationIndex));
+            float previousTime = Math.min(f.previousAnimationTime, previousDuration);
+            float alpha = clamp(1f - f.fadeRemaining / ANIMATION_FADE_SECONDS, 0f, 1f);
+            animator.applyCrossFade(f.previousAnimationIndex, previousTime, alpha);
+            f.previousAnimationTime += dt;
+            f.fadeRemaining = Math.max(0f, f.fadeRemaining - dt);
+            if (f.fadeRemaining <= 0f) f.previousAnimationIndex = -1;
+        }
+        f.activeAnimationTime = time;
     }
 
     private void applyRootTransforms() {
