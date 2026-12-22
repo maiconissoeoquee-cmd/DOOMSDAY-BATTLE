@@ -57,7 +57,6 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private boolean systemPaused;
     private boolean matchOver;
     private boolean paused;
-    private boolean firstStart = true;
     private boolean loading;
     private String loadError = "";
 
@@ -136,10 +135,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         active = true;
         systemPaused = false;
         paused = false;
-        if (firstStart) {
-            initializeRenderer();
-            firstStart = false;
-        }
+        if (!rendererReady && !loading) initializeRenderer();
         resetMatch();
         choreographer.removeFrameCallback(this);
         choreographer.postFrameCallback(this);
@@ -186,7 +182,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             viewer.getCamera().lookAt(0.0, 1.15, 7.2, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
 
             byte[] bytes = readAsset("fighters_combat.glb");
-            viewer.loadModelGlb(ByteBuffer.wrap(bytes));
+            ByteBuffer modelBuffer = ByteBuffer.allocateDirect(bytes.length);
+            modelBuffer.put(bytes);
+            modelBuffer.flip();
+            viewer.loadModelGlb(modelBuffer);
             asset = viewer.getAsset();
             animator = viewer.getAnimator();
             if (asset == null || animator == null) {
@@ -250,8 +249,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                 new com.google.android.filament.View.DynamicResolutionOptions();
         resolution.enabled = graphicsQuality == 0;
         resolution.homogeneousScaling = true;
-        resolution.minScale = graphicsQuality == 0 ? 0.70f : 1.0f;
-        resolution.maxScale = 1.0f;
+        float minScale = graphicsQuality == 0 ? 0.72f : 1.0f;
+        resolution.minScale = new float[] {minScale, minScale};
+        resolution.maxScale = new float[] {1.0f, 1.0f};
         view.setDynamicResolutionOptions(resolution);
     }
 
@@ -327,6 +327,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (bannerTime > 0f) bannerTime = Math.max(0f, bannerTime - dt);
         if (messageTime > 0f) messageTime = Math.max(0f, messageTime - dt);
         if (matchOver) return;
+        if (bannerTime > 0f) return;
+        if (hud.moveAxis != 0f) playerMoveHeld += dt;
 
         roundTimer = Math.max(0f, roundTimer - dt);
         updateActorTimers(player, dt);
@@ -367,13 +369,14 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (f.actionTime > 0f) {
             f.actionTime = Math.max(0f, f.actionTime - dt);
             f.clipTime += dt;
-            if (f.attackPending && f.clipTime >= f.hitAt) f.attackPending = false;
             if (f.actionTime <= 0f && f.action != IDLE && f.action != WALK && f.action != RUN) {
                 f.action = IDLE;
                 f.blocking = false;
                 f.airborne = false;
                 f.attackPending = false;
             }
+        } else if (f.action == IDLE || f.action == WALK || f.action == RUN || f.action == BLOCK) {
+            f.clipTime += dt;
         }
     }
 
@@ -396,6 +399,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
 
         cpu.moving = false;
         cpu.running = false;
+        if (cpu.action == WALK || cpu.action == RUN) {
+            cpu.action = IDLE;
+            cpu.clipTime = 0f;
+        }
         cpuThink -= dt;
         if (cpuThink > 0f) {
             if (random.nextFloat() < 0.012f) playAction(cpu, BLOCK, 0.42f, 0, 0, 0, false);
@@ -473,7 +480,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     }
 
     private void finishRound(boolean playerLost, boolean cpuLost) {
-        if (matchOver || bannerTime > 0.6f) return;
+        if (matchOver) return;
         if (playerLost && cpuLost) {
             if (player.hp <= cpu.hp) playerLost = true;
             else playerLost = false;
@@ -604,6 +611,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
 
     private void updateAnimations(float dt) {
         if (animator == null) return;
+        if (matchOver) {
+            player.clipTime += dt;
+            cpu.clipTime += dt;
+        }
         chooseLocomotion(player, true);
         chooseLocomotion(cpu, false);
         applyActorAnimation(player);
@@ -866,6 +877,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         private void applyHeldPointers(MotionEvent e) {
             boolean left = false, right = false, block = false;
             for (int i = 0; i < e.getPointerCount(); i++) {
+                int masked = e.getActionMasked();
+                if ((masked == MotionEvent.ACTION_POINTER_UP && i == e.getActionIndex())
+                        || masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) continue;
                 int action = hit(e.getX(i), e.getY(i), getWidth(), getHeight());
                 if (action == -1) left = true;
                 if (action == -2) right = true;
@@ -873,7 +887,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             }
             moveAxis = left == right ? 0f : left ? -1f : 1f;
             blockHeld = block;
-            playerMoveHeld = moveAxis == 0f ? 0f : playerMoveHeld + 0.016f;
+            if (moveAxis == 0f) playerMoveHeld = 0f;
             if (!blockHeld && player.blocking) {
                 player.blocking = false;
                 if (player.action == BLOCK) {
