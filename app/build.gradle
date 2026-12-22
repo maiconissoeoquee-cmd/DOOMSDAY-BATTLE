@@ -2,7 +2,8 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'com.doomsdaybattle'
-    compileSdk 35
+    compileSdk 37
+    ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'com.doomsdaybattle'
         minSdk 23
