@@ -294,8 +294,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         ao.radius = graphicsQuality == 2 ? 0.34f : 0.22f;
         ao.intensity = graphicsQuality == 2 ? 1.15f : 0.8f;
         ao.quality = graphicsQuality == 2
-                ? com.google.android.filament.QualityLevel.HIGH
-                : com.google.android.filament.QualityLevel.MEDIUM;
+                ? com.google.android.filament.View.QualityLevel.HIGH
+                : com.google.android.filament.View.QualityLevel.MEDIUM;
         view.setAmbientOcclusionOptions(ao);
 
         com.google.android.filament.View.BloomOptions bloom =
