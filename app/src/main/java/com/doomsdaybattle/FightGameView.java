@@ -79,6 +79,10 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private float hitFlashTime;
     private float hitFlashX;
     private float hitFlashY;
+    private float hitStopTime;
+    private float cameraShakeTime;
+    private float cameraShakeStrength;
+    private boolean cameraWasShaking;
     private float elapsed;
     private float lastFrameSeconds;
     private float playerMoveHeld;
@@ -376,12 +380,15 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         float dt = lastFrameSeconds <= 0f ? 1f / 60f : Math.min(0.05f, Math.max(0f, now - lastFrameSeconds));
         lastFrameSeconds = now;
         elapsed += dt;
+        boolean hitStopped = hitStopTime > 0f;
+        if (hitStopped) hitStopTime = Math.max(0f, hitStopTime - dt);
 
         if (rendererReady && viewer != null) {
             if (modelReady) {
-                if (!paused && !matchOver) updateSimulation(dt);
-                updateAnimations(dt);
+                if (!paused && !matchOver && !hitStopped) updateSimulation(dt);
+                if (!hitStopped) updateAnimations(dt);
             }
+            updateCameraEffects(dt);
             try {
                 viewer.render(frameTimeNanos);
                 if (!modelReady) {
@@ -555,6 +562,24 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         cpu.x = clamp(cpu.x, -2.35f, 2.35f);
     }
 
+    private void updateCameraEffects(float dt) {
+        if (viewer == null) return;
+        if (cameraShakeTime > 0f) {
+            cameraShakeTime = Math.max(0f, cameraShakeTime - dt);
+            float fade = cameraShakeTime / 0.14f;
+            float offsetX = (float)Math.sin(elapsed * 145f) * cameraShakeStrength * fade;
+            float offsetY = (float)Math.cos(elapsed * 111f) * cameraShakeStrength * 0.38f * fade;
+            viewer.getCamera().lookAt(offsetX, 1.15 + offsetY, 7.2,
+                    0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
+            cameraWasShaking = true;
+        } else if (cameraWasShaking) {
+            viewer.getCamera().lookAt(0.0, 1.15, 7.2,
+                    0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
+            cameraWasShaking = false;
+            cameraShakeStrength = 0f;
+        }
+    }
+
     private void processAttack(Fighter attacker, Fighter defender) {
         if (!attacker.attackPending || attacker.hitConnected || attacker.knockedOut) return;
         if (attacker.clipTime < attacker.hitAt) return;
@@ -567,6 +592,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                 defender.airborne, attacker.action == SPECIAL);
         if (blocked) {
             defender.meter = Math.min(100f, defender.meter + 9f);
+            hitStopTime = Math.max(hitStopTime, 0.022f);
+            cameraShakeTime = 0.08f;
+            cameraShakeStrength = 0.028f;
             message = "BLOQUEIO";
             messageTime = 0.45f;
         } else {
@@ -585,6 +613,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             hitFlashTime = 0.18f;
             hitFlashX = attacker == player ? 0.60f : 0.40f;
             hitFlashY = 0.49f - defender.vertical * 0.10f;
+            hitStopTime = Math.max(hitStopTime, 0.055f);
+            cameraShakeTime = 0.14f;
+            cameraShakeStrength = 0.065f;
         }
         defender.hp = Math.max(0f, defender.hp - damage);
         attacker.meter = Math.min(100f, attacker.meter + (damage > 3f ? 13f : 5f));
