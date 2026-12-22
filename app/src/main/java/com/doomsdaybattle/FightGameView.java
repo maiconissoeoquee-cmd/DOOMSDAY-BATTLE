@@ -686,7 +686,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     }
 
     private void doPlayerAction(int action) {
-        if (!active || paused || matchOver || !rendererReady) return;
+        if (!active || paused || matchOver || !modelReady) return;
         if (player.actionTime > 0f && player.action != IDLE && player.action != WALK
                 && player.action != RUN && player.action != BLOCK) return;
         if (action == SPECIAL && player.meter < 100f) {
@@ -810,7 +810,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     }
 
     void restartMatch() {
-        if (!rendererReady) return;
+        if (!modelReady) return;
         resetMatch();
         hud.invalidate();
     }
@@ -912,14 +912,22 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             }
 
             drawControls(c, w, h);
-            if (!rendererReady) {
+            if (!modelReady) {
                 fill(0xcc05080d);
                 c.drawRect(w * 0.19f, h * 0.35f, w * 0.81f, h * 0.67f, p);
-                text(c, loading ? "CARREGANDO LUTADORES 3D..." : "NÃO FOI POSSÍVEL CARREGAR OS MODELOS",
-                        w * 0.5f, h * 0.46f, h * 0.038f, 0xffffffff, Paint.Align.CENTER, true);
+                String status = loading ? "PREPARANDO CENA 3D..." : !rendererReady
+                        ? "TOQUE PARA TENTAR CARREGAR NOVAMENTE"
+                        : "CARREGANDO LUTADORES 3D  " + (int)(modelProgress * 100f) + "%";
+                text(c, status, w * 0.5f, h * 0.46f, h * 0.032f,
+                        0xffffffff, Paint.Align.CENTER, true);
+                fill(0xff27313b);
+                c.drawRoundRect(w * 0.31f, h * 0.515f, w * 0.69f, h * 0.535f, 6, 6, p);
+                fill(0xff44b9bd);
+                c.drawRoundRect(w * 0.31f, h * 0.515f,
+                        w * (0.31f + 0.38f * modelProgress), h * 0.535f, 6, 6, p);
                 if (!loadError.isEmpty()) {
-                    String detail = loadError.length() > 72 ? loadError.substring(0, 72) : loadError;
-                    text(c, detail, w * 0.5f, h * 0.52f, h * 0.020f,
+                    String detail = loadError.length() > 76 ? loadError.substring(0, 76) : loadError;
+                    text(c, detail, w * 0.5f, h * 0.59f, h * 0.018f,
                             0xffffb9ae, Paint.Align.CENTER, false);
                 }
             }
