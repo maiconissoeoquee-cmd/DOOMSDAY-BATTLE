@@ -47,6 +47,7 @@ void rect(float x, float y, float w, float h, float r, float g, float b) {
 
 void drawNeonArena() {
     glClearColor(0.025f, 0.035f, 0.095f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
     rect(-1.f, -0.48f, 2.f, 0.48f, 0.055f, 0.075f, 0.15f);
     rect(-0.96f, -0.48f, 0.16f, 0.82f, 0.08f, 0.12f, 0.22f);
     rect(-0.73f, -0.48f, 0.19f, 1.03f, 0.09f, 0.11f, 0.20f);
@@ -72,6 +73,7 @@ void drawNeonArena() {
 
 void drawRuinedArena() {
     glClearColor(0.12f, 0.105f, 0.095f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
     rect(-1.f, -0.48f, 2.f, 0.48f, 0.23f, 0.22f, 0.20f);
     rect(-0.96f, -0.48f, 0.18f, 0.82f, 0.25f, 0.27f, 0.27f);
     rect(-0.72f, -0.48f, 0.12f, 0.67f, 0.31f, 0.31f, 0.29f);
