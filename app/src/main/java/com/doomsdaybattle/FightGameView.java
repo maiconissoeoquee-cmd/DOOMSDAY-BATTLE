@@ -686,16 +686,18 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private void applyRootTransforms() {
         if (!rendererReady || viewer == null) return;
         TransformManager tm = viewer.getEngine().getTransformManager();
-        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, (float)Math.PI * 0.5f));
-        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, (float)-Math.PI * 0.5f));
+        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical,
+                (float)Math.PI * 0.5f, 0.78f));
+        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical,
+                (float)-Math.PI * 0.5f, 1.0f));
     }
 
-    private float[] rootMatrix(float x, float y, float yaw) {
-        float c = (float)Math.cos(yaw);
-        float s = (float)Math.sin(yaw);
+    private float[] rootMatrix(float x, float y, float yaw, float scale) {
+        float c = (float)Math.cos(yaw) * scale;
+        float s = (float)Math.sin(yaw) * scale;
         return new float[] {
                 c, 0f, -s, 0f,
-                0f, 1f, 0f, 0f,
+                0f, scale, 0f, 0f,
                 s, 0f, c, 0f,
                 x, y, 0f, 1f
         };
