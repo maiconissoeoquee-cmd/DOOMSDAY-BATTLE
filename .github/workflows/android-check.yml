@@ -23,6 +23,8 @@ jobs:
           test -s app/src/main/assets/fighters_combat.glb
           test "$(head -c 4 app/src/main/assets/fighters_combat.glb)" = "glTF"
           ls -lh app/src/main/assets/fighters_combat.glb
+      - name: Validate GLB rigs, arenas and combat clips
+        run: python3 tools/validate_fight_scene.py app/src/main/assets/fighters_combat.glb
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
