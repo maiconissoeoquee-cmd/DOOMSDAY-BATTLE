@@ -53,6 +53,18 @@ def main(path):
     scenes = doc.get("scenes", [])
     require(0 <= scene_index < len(scenes), "default scene index invalid")
     scene_roots = set(scenes[scene_index].get("nodes", []))
+    default_scene_nodes = set()
+    pending_scene_nodes = list(scene_roots)
+    while pending_scene_nodes:
+        current = pending_scene_nodes.pop()
+        if current in default_scene_nodes:
+            continue
+        require(0 <= current < len(nodes), "default scene contains an invalid node")
+        default_scene_nodes.add(current)
+        pending_scene_nodes.extend(nodes[current].get("children", []))
+    for name in ("Fight_Deadpool_Root", "Fight_DoctorDoom_Root"):
+        require(by_name[name] in default_scene_nodes,
+                name + " is not reachable from the default glTF scene")
     for name in ("Fight_Arena_Root", "Fight_Arena_Ruins_Root"):
         root_index = by_name[name]
         require(root_index in scene_roots, name + " not linked to default scene")
@@ -91,8 +103,51 @@ def main(path):
     require(set(skin_owners) == {"Deadpool", "DoctorDoom"},
             "the two skins do not map one-to-one to the two fighters")
 
+    skin_owner_by_index = {index: owner for index, owner in enumerate(skin_owners)}
+    fighter_joint_sets = {
+        "Deadpool": set(skins[skin_owners.index("Deadpool")].get("joints", [])),
+        "DoctorDoom": set(skins[skin_owners.index("DoctorDoom")].get("joints", [])),
+    }
+    for owner, hierarchy in fighter_subtrees.items():
+        skinned_mesh_nodes = [
+            index for index in hierarchy
+            if nodes[index].get("mesh") is not None and nodes[index].get("skin") is not None
+        ]
+        require(bool(skinned_mesh_nodes), owner + " has no skinned mesh node in its scene hierarchy")
+        for index in skinned_mesh_nodes:
+            skin_index = nodes[index]["skin"]
+            require(0 <= skin_index < len(skins), owner + " mesh has an invalid skin index")
+            require(skin_owner_by_index.get(skin_index) == owner,
+                    owner + " mesh is bound to the other fighter's skin")
+
     accessors = doc.get("accessors", [])
+    buffer_views = doc.get("bufferViews", [])
     animations = doc.get("animations", [])
+
+    component_formats = {
+        5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
+        5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4),
+    }
+    type_widths = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4,
+                   "MAT2": 4, "MAT3": 9, "MAT4": 16}
+
+    def accessor_numbers(index):
+        accessor = accessors[index]
+        fmt = component_formats.get(accessor.get("componentType"))
+        view_index = accessor.get("bufferView")
+        if fmt is None or view_index is None or accessor.get("sparse"):
+            return []
+        view = buffer_views[view_index]
+        code, component_size = fmt
+        width = type_widths[accessor["type"]]
+        packed_size = component_size * width
+        stride = view.get("byteStride", packed_size)
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        values = []
+        for item in range(accessor.get("count", 0)):
+            offset = start + item * stride
+            values.extend(struct.unpack_from("<" + str(width) + code, bin_chunk, offset))
+        return values
     names = {item.get("name"): item for item in animations}
     for prefix in ("Deadpool", "DoctorDoom"):
         for action in ACTIONS:
@@ -106,11 +161,36 @@ def main(path):
                         "bad input accessor in " + name)
                 require(0 <= sampler.get("output", -1) < len(accessors),
                         "bad output accessor in " + name)
+            targeted_joints = set()
+            has_varying_track = False
+            for sampler in anim["samplers"]:
+                input_index = sampler.get("input", -1)
+                output_index = sampler.get("output", -1)
+                require(0 <= input_index < len(accessors),
+                        "bad input accessor in " + name)
+                require(0 <= output_index < len(accessors),
+                        "bad output accessor in " + name)
+                times = accessor_numbers(input_index)
+                require(len(times) >= 2 and max(times) - min(times) > 1e-5,
+                        "animation " + name + " has no advancing timeline")
+                values = accessor_numbers(output_index)
+                if values and max(values) - min(values) > 1e-5:
+                    has_varying_track = True
+            root_index = by_name["Fight_Deadpool_Root" if prefix == "Deadpool"
+                                 else "Fight_DoctorDoom_Root"]
             for channel in anim["channels"]:
                 target = channel.get("target", {}).get("node", -1)
                 require(0 <= target < len(nodes), "bad target node in " + name)
                 require(target in fighter_subtrees[prefix],
                         "animation " + name + " targets a node outside " + prefix)
+                require(target != root_index,
+                        "animation " + name + " overrides the runtime-controlled fighter root")
+                if target in fighter_joint_sets[prefix]:
+                    targeted_joints.add(target)
+            require(bool(targeted_joints),
+                    "animation " + name + " does not animate any joint in " + prefix)
+            require(has_varying_track,
+                    "animation " + name + " has no changing keyframe values")
 
     meshes = doc.get("meshes", [])
     materials = doc.get("materials", [])
