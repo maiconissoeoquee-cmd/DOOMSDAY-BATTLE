@@ -51,8 +51,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private Skybox skybox;
     private int playerRootInstance;
     private int cpuRootInstance;
-    private int cityArenaRootInstance;
-    private int ruinsArenaRootInstance;
+    private int cityArenaEntity;
+    private int ruinsArenaEntity;
+    private int activeArenaEntity;
     private boolean rendererReady;
     private boolean modelReady;
     private boolean active;
@@ -146,6 +147,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
 
     public void start(int character, int map) {
         selectedMap = Math.max(0, Math.min(1, map));
+        if (modelReady) applyArenaVisibility();
         active = true;
         systemPaused = false;
         paused = false;
@@ -171,6 +173,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         asset = null;
         animator = null;
         skybox = null;
+        cityArenaEntity = 0;
+        ruinsArenaEntity = 0;
+        activeArenaEntity = 0;
         rendererReady = false;
         modelReady = false;
         loading = false;
@@ -236,10 +241,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             TransformManager tm = engine.getTransformManager();
             playerRootInstance = tm.getInstance(playerRoot);
             cpuRootInstance = tm.getInstance(cpuRoot);
-            cityArenaRootInstance = tm.getInstance(cityArenaRoot);
-            ruinsArenaRootInstance = tm.getInstance(ruinsArenaRoot);
-            if (playerRootInstance == 0 || cpuRootInstance == 0
-                    || cityArenaRootInstance == 0 || ruinsArenaRootInstance == 0) {
+            cityArenaEntity = cityArenaRoot;
+            ruinsArenaEntity = ruinsArenaRoot;
+            if (playerRootInstance == 0 || cpuRootInstance == 0) {
                 throw new IllegalStateException("Um ou mais nós da cena não possuem TransformManager.");
             }
 
@@ -264,6 +268,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                 asset = null;
                 animator = null;
             }
+            cityArenaEntity = 0;
+            ruinsArenaEntity = 0;
+            activeArenaEntity = 0;
         } finally {
             loading = false;
             hud.invalidate();
@@ -389,6 +396,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                     if (modelProgress >= 0.999f) {
                         modelReady = true;
                         applyRootTransforms();
+                        applyArenaVisibility();
                     }
                 }
             } catch (Exception ex) {
@@ -784,8 +792,21 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         float cpuYaw = player.x >= cpu.x ? (float)Math.PI * 0.5f : (float)-Math.PI * 0.5f;
         tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, playerYaw, 0.78f));
         tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, cpuYaw, 1.0f));
-        tm.setTransform(cityArenaRootInstance, rootMatrix(0f, 0f, 0f, selectedMap == 0 ? 1f : 0f));
-        tm.setTransform(ruinsArenaRootInstance, rootMatrix(0f, 0f, 0f, selectedMap == 1 ? 1f : 0f));
+    }
+
+    private void applyArenaVisibility() {
+        if (!modelReady || viewer == null || cityArenaEntity == 0 || ruinsArenaEntity == 0) return;
+        int target = selectedMap == 0 ? cityArenaEntity : ruinsArenaEntity;
+        com.google.android.filament.Scene scene = viewer.getScene();
+        if (activeArenaEntity == target) return;
+        if (activeArenaEntity == 0) {
+            scene.removeEntity(cityArenaEntity);
+            scene.removeEntity(ruinsArenaEntity);
+        } else {
+            scene.removeEntity(activeArenaEntity);
+        }
+        scene.addEntity(target);
+        activeArenaEntity = target;
     }
 
     private float[] rootMatrix(float x, float y, float yaw, float scale) {
