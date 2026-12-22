@@ -420,7 +420,12 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (messageTime > 0f) messageTime = Math.max(0f, messageTime - dt);
         if (hitFlashTime > 0f) hitFlashTime = Math.max(0f, hitFlashTime - dt);
         if (matchOver) return;
-        if (bannerTime > 0f) return;
+        if (bannerTime > 0f) {
+            // Keep both idle loops advancing while the round-intro banner is visible.
+            updateActorTimers(player, dt);
+            updateActorTimers(cpu, dt);
+            return;
+        }
         if (hud.moveAxis != 0f) playerMoveHeld += dt;
 
         roundTimer = Math.max(0f, roundTimer - dt);
@@ -470,6 +475,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             }
             if (f.actionTime <= 0f && f.action != IDLE && f.action != WALK && f.action != RUN) {
                 f.action = IDLE;
+                f.clipTime = 0f;
                 f.blocking = false;
                 f.airborne = false;
                 f.vertical = 0f;
@@ -495,7 +501,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             cpu.x += direction * (absolute > 2.0f ? 2.0f : 1.35f) * dt;
             cpu.moving = true;
             cpu.running = absolute > 2.0f;
-            cpu.action = cpu.running ? RUN : WALK;
+            int locomotion = cpu.running ? RUN : WALK;
+            if (cpu.action != locomotion) cpu.clipTime = 0f;
+            cpu.action = locomotion;
             return;
         }
 
@@ -770,7 +778,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             return;
         }
         if (f.moving || (!isPlayer && f.action == WALK)) {
-            f.action = f.running ? RUN : WALK;
+            int locomotion = f.running ? RUN : WALK;
+            if (f.action != locomotion) f.clipTime = 0f;
+            f.action = locomotion;
             f.actionTime = 0f;
         } else if (f.action == WALK || f.action == RUN || f.action == BLOCK) {
             f.action = IDLE;
@@ -837,7 +847,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         TransformManager tm = viewer.getEngine().getTransformManager();
         float playerYaw = cpu.x >= player.x ? (float)Math.PI * 0.5f : (float)-Math.PI * 0.5f;
         float cpuYaw = player.x >= cpu.x ? (float)Math.PI * 0.5f : (float)-Math.PI * 0.5f;
-        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, playerYaw, 0.78f));
+        // The original Deadpool FBX hierarchy contains a 0.01 unit-conversion scale.
+        // Compensate here; 0.78 alone made the rendered character roughly 100x too small.
+        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, playerYaw, 78.0f));
         tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, cpuYaw, 1.0f));
     }
 
