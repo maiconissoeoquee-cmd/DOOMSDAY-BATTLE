@@ -249,9 +249,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                 new com.google.android.filament.View.DynamicResolutionOptions();
         resolution.enabled = graphicsQuality == 0;
         resolution.homogeneousScaling = true;
-        float minScale = graphicsQuality == 0 ? 0.72f : 1.0f;
-        resolution.minScale = new float[] {minScale, minScale};
-        resolution.maxScale = new float[] {1.0f, 1.0f};
+        resolution.minScale = graphicsQuality == 0 ? 0.72f : 1.0f;
+        resolution.maxScale = 1.0f;
         view.setDynamicResolutionOptions(resolution);
     }
 
