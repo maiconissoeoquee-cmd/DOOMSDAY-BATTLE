@@ -169,23 +169,6 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         choreographer.removeFrameCallback(this);
     }
 
-    public void releaseRenderer() {
-        stopGame();
-        if (viewer != null) {
-            try { viewer.destroy(); } catch (Exception ignored) { }
-        }
-        viewer = null;
-        asset = null;
-        animator = null;
-        skybox = null;
-        cityArenaEntity = 0;
-        ruinsArenaEntity = 0;
-        activeArenaEntity = 0;
-        rendererReady = false;
-        modelReady = false;
-        loading = false;
-    }
-
     public void pauseGame() {
         systemPaused = true;
         choreographer.removeFrameCallback(this);

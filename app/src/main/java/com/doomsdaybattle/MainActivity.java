@@ -102,11 +102,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onDestroy() {
-        if (fightView != null) fightView.releaseRenderer();
-        super.onDestroy();
-    }
-
     @Override public void onBackPressed() {
         if (fightView != null && fightView.getVisibility() == View.VISIBLE) {
             fightView.stopGame();
