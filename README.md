@@ -1,39 +1,42 @@
 # DOOMSDAY-BATTLE
 
-Jogo de luta 1v1 para Android, com combate lateral e personagens ilustrados em estilo de quadrinhos.
+Jogo de luta 1v1 para Android, com câmera lateral 2.5D, personagens 3D e combate contra CPU.
 
-## Fluxo de jogo implementado
+## Primeira luta
 
-1. Menu principal.
-2. Seleção de personagem: Deadpool, Wolverine, Capitão América e Homem de Ferro.
-3. Ilustração 2D do personagem selecionado e frase própria.
-4. Seleção de arena: Cidade Neon ou Base dos Vingadores em Ruínas.
-5. Início da luta contra a CPU, inicialmente controlando o Doutor Destino.
+- Personagem jogável: Deadpool.
+- Adversário CPU: Doutor Destino.
+- Roster futuro permanece visível na seleção, mas bloqueado.
+- Dois rigs GLB combinados em uma cena para permitir animação independente.
+- A cena de personagens é baixada pelo workflow de CI a partir do prerelease de assets.
 
-## Controles atuais da luta
+## Base de combate em implementação
 
-- Área inferior esquerda: mover para a esquerda.
-- Área inferior central-esquerda: mover para a direita.
-- Área inferior direita interna: atacar.
-- Área inferior direita externa: defender.
+O runtime usa Filament/glTF para carregar malhas, materiais, texturas e animações esqueléticas. O combate inclui controles touch, movimentação lateral, corrida por pressão contínua, salto, esquiva, soco, cruzado, golpe forte, chute, defesa, especial, dano por janela de impacto, barra de energia, CPU, cronômetro e melhor de três rounds.
 
-A CPU aproxima-se do jogador e tenta atacar quando entra no alcance. Os sistemas de combate, animações, golpes, combos, efeitos e arte final ainda estão em desenvolvimento.
+## Controles
 
-## Qualidade gráfica
+- Setas inferiores: movimento lateral; segure para correr.
+- ESQ: esquiva.
+- PULO: salto.
+- SOCO: sequência de socos.
+- FORTE: golpe pesado.
+- CHUTE: chute.
+- DEF: bloqueio enquanto pressionado.
+- ESP: especial com energia cheia.
+- II: pausa.
 
-A tela Opções contém Médio, Alto e Extremo. O botão Aplicar salva a escolha e informa o nível ao renderizador nativo.
+## Assets e atribuições
 
-## Estado dos assets
+Os modelos de personagens foram fornecidos pelo usuário e são distribuídos nos termos CC BY 4.0:
 
-As ilustrações de seleção e as prévias das arenas desta etapa são desenhos vetoriais temporários. Os modelos, sprites, animações e imagens definitivos das arenas ainda precisam ser integrados ao repositório.
+- Deadpool rigged — Sapx / AndyChannel: https://sketchfab.com/3d-models/deadpool-rigged-fa3d85fb402549119ea1fa7a72479056
+- Dr Doom V2 — Visiion: https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3
 
-## Direção do projeto
+A licença dos modelos não concede direitos sobre personagens, marcas ou universos de terceiros.
 
-- Android nativo, C++17, Android NDK e OpenGL ES 3.0.
-- Combate lateral 1v1.
-- Primeiro adversário: Doutor Destino controlado pela CPU.
-- Multiplayer 1v1 planejado para uma etapa futura, fora da versão atual.
+## Build e validação
 
-## Build
+O workflow **Android Source Check** baixa a cena GLB combinada e compila Java + C++ sem gerar APK. O workflow **Android APK** permanece manual e separado.
 
-O workflow de APK permanece disponível apenas por execução manual. A geração de APK foi deixada de lado enquanto os sistemas principais continuam em desenvolvimento.
+A implementação precisa continuar sendo testada em dispositivo real: escala e enquadramento dos modelos, direção de frente, sincronização de animações, desempenho, câmera, colisões e equilíbrio dos golpes ainda exigem validação visual e de gameplay.
