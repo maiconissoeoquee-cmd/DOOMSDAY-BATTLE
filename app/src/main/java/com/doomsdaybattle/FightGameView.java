@@ -340,6 +340,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         roundTimer = 99f;
         cpuThink = 0.95f;
         playerMoveHeld = 0f;
+        hud.moveAxis = 0f;
+        hud.blockHeld = false;
         banner = "ROUND " + roundNumber;
         bannerTime = 2.0f;
         message = "";
@@ -392,6 +394,13 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             } catch (Exception ex) {
                 loadError = ex.getClass().getSimpleName() + ": " + ex.getMessage();
                 modelReady = false;
+                rendererReady = false;
+                if (viewer != null) {
+                    try { viewer.destroy(); } catch (Exception ignored) { }
+                }
+                viewer = null;
+                asset = null;
+                animator = null;
             }
         }
         hud.invalidate();
@@ -470,7 +479,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         float absolute = Math.abs(distance);
         if (cpu.action == HIT || cpu.action == KO || cpu.action == VICTORY || cpu.action == SPECIAL
                 || cpu.action == HEAVY || cpu.action == KICK || cpu.action == JAB || cpu.action == CROSS
-                || cpu.action == DODGE || cpu.action == JUMP) return;
+                || cpu.action == DODGE || cpu.action == JUMP
+                || (cpu.action == BLOCK && cpu.actionTime > 0f)) return;
 
         if (absolute > 1.02f) {
             float direction = distance > 0f ? 1f : -1f;
@@ -635,6 +645,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         resetFighter(cpu);
         roundTimer = 99f;
         cpuThink = 1.05f;
+        playerMoveHeld = 0f;
+        hud.moveAxis = 0f;
+        hud.blockHeld = false;
         applyRootTransforms();
     }
 
