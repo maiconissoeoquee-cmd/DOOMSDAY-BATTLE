@@ -14,7 +14,9 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.google.android.filament.Engine;
+import com.google.android.filament.Light;
 import com.google.android.filament.Skybox;
+import com.google.android.filament.EntityManager;
 import com.google.android.filament.TransformManager;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.gltfio.Animator;
@@ -49,6 +51,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private Animator animator;
     private FilamentAsset asset;
     private Skybox skybox;
+    private int keyLightEntity;
     private int playerRootInstance;
     private int cpuRootInstance;
     private int cityArenaEntity;
@@ -199,12 +202,21 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             viewer.setNormalizeSkinningWeights(true);
 
             skybox = new Skybox.Builder()
-                    .color(0.012f, 0.020f, 0.035f, 1.0f)
+                    .color(0.22f, 0.25f, 0.30f, 1.0f)
                     .build(engine);
             viewer.getScene().setSkybox(skybox);
-            viewer.getView().setShadowingEnabled(true);
+            keyLightEntity = EntityManager.get().create();
+            new Light.Builder(Light.Type.DIRECTIONAL)
+                    .color(1.0f, 0.93f, 0.82f)
+                    .intensity(85000.0f)
+                    .direction(0.15f, -1.0f, -0.35f)
+                    .castShadows(false)
+                    .build(engine, keyLightEntity);
+            viewer.getScene().addEntity(keyLightEntity);
+            viewer.getView().setShadowingEnabled(false);
             viewer.getView().setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
-            viewer.getCamera().lookAt(0.0, 1.15, 7.2, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
+            // Closer, orthographic-feeling side camera: fighters fill the play area.
+            viewer.getCamera().lookAt(0.0, 1.05, 4.65, 0.0, 0.95, 0.0, 0.0, 1.0, 0.0);
 
             byte[] bytes = readAsset("fighters_combat.glb");
             ByteBuffer modelBuffer = ByteBuffer.allocateDirect(bytes.length);
@@ -284,14 +296,15 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         com.google.android.filament.View view = viewer.getView();
         view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
         view.setSampleCount(graphicsQuality == 2 ? 4 : graphicsQuality == 1 ? 2 : 1);
-        view.setShadowingEnabled(graphicsQuality >= 1);
+        // Prioritize readable fighter silhouettes in every quality preset.
+        view.setShadowingEnabled(false);
         view.setPostProcessingEnabled(graphicsQuality >= 1);
 
         com.google.android.filament.View.AmbientOcclusionOptions ao =
                 new com.google.android.filament.View.AmbientOcclusionOptions();
-        ao.enabled = graphicsQuality >= 1;
-        ao.radius = graphicsQuality == 2 ? 0.34f : 0.22f;
-        ao.intensity = graphicsQuality == 2 ? 1.15f : 0.8f;
+        ao.enabled = false;
+        ao.radius = 0.18f;
+        ao.intensity = 0.25f;
         ao.quality = graphicsQuality == 2
                 ? com.google.android.filament.View.QualityLevel.HIGH
                 : com.google.android.filament.View.QualityLevel.MEDIUM;
@@ -299,8 +312,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
 
         com.google.android.filament.View.BloomOptions bloom =
                 new com.google.android.filament.View.BloomOptions();
-        bloom.enabled = graphicsQuality == 2;
-        bloom.strength = 0.16f;
+        bloom.enabled = graphicsQuality >= 1;
+        bloom.strength = 0.28f;
         bloom.levels = 6;
         view.setBloomOptions(bloom);
 
@@ -328,8 +341,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     }
 
     private void startRound() {
-        player.x = -1.18f;
-        cpu.x = 1.18f;
+        player.x = -0.92f;
+        cpu.x = 0.92f;
         player.hp = 100f;
         cpu.hp = 100f;
         player.meter = 0f;
@@ -496,9 +509,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
                 || cpu.action == DODGE || cpu.action == JUMP
                 || (cpu.action == BLOCK && cpu.actionTime > 0f)) return;
 
-        if (absolute > 1.02f) {
+        if (absolute > 0.98f) {
             float direction = distance > 0f ? 1f : -1f;
-            cpu.x += direction * (absolute > 2.0f ? 2.0f : 1.35f) * dt;
+            cpu.x += direction * (absolute > 1.9f ? 2.55f : 1.72f) * dt;
             cpu.moving = true;
             cpu.running = absolute > 2.0f;
             int locomotion = cpu.running ? RUN : WALK;
@@ -533,22 +546,23 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             return;
         }
 
-        cpuThink = 0.58f + random.nextFloat() * 0.82f;
+        cpuThink = 0.34f + random.nextFloat() * 0.48f;
         float roll = random.nextFloat();
-        if (cpu.meter >= 100f && roll < 0.18f) {
+        // Doom has his own combat loop: pressure, guard, evade, combo and spend meter.
+        if (cpu.meter >= 65f && roll < 0.30f) {
             cpu.meter = 0f;
             attack(cpu, SPECIAL);
-        } else if (roll < 0.23f) {
-            playAction(cpu, BLOCK, 0.62f, 0, 0, 0, false);
-        } else if (roll < 0.36f) {
+        } else if (roll < 0.16f) {
+            playAction(cpu, BLOCK, 0.54f, 0, 0, 0, false);
+        } else if (roll < 0.25f) {
             playAction(cpu, DODGE, 0.58f, 0, 0, 0, false);
             cpu.invulnerable = 0.28f;
             cpu.x += cpu.x < player.x ? 0.28f : -0.28f;
-        } else if (roll < 0.53f) {
+        } else if (roll < 0.47f) {
             attack(cpu, KICK);
-        } else if (roll < 0.73f) {
+        } else if (roll < 0.70f) {
             attack(cpu, HEAVY);
-        } else if (roll < 0.88f) {
+        } else if (roll < 0.89f) {
             attack(cpu, CROSS);
         } else {
             attack(cpu, JAB);
@@ -577,12 +591,12 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             float fade = cameraShakeTime / 0.14f;
             float offsetX = (float)Math.sin(elapsed * 145f) * cameraShakeStrength * fade;
             float offsetY = (float)Math.cos(elapsed * 111f) * cameraShakeStrength * 0.38f * fade;
-            viewer.getCamera().lookAt(offsetX, 1.15 + offsetY, 7.2,
-                    0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
+            viewer.getCamera().lookAt(offsetX, 1.05 + offsetY, 4.65,
+                    0.0, 0.95, 0.0, 0.0, 1.0, 0.0);
             cameraWasShaking = true;
         } else if (cameraWasShaking) {
-            viewer.getCamera().lookAt(0.0, 1.15, 7.2,
-                    0.0, 1.0, 0.0, 0.0, 1.0, 0.0);
+            viewer.getCamera().lookAt(0.0, 1.05, 4.65,
+                    0.0, 0.95, 0.0, 0.0, 1.0, 0.0);
             cameraWasShaking = false;
             cameraShakeStrength = 0f;
         }
@@ -850,7 +864,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         // The original Deadpool FBX hierarchy contains a 0.01 unit-conversion scale.
         // Compensate here; 0.78 alone made the rendered character roughly 100x too small.
         tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, playerYaw, 78.0f));
-        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, cpuYaw, 1.0f));
+        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, cpuYaw, 1.18f));
     }
 
     private void applyArenaVisibility() {
