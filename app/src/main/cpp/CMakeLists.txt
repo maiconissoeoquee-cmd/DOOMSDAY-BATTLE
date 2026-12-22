@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(doomsday_battle LANGUAGES CXX)
+add_library(doomsday SHARED native_engine.cpp)
+target_compile_features(doomsday PRIVATE cxx_std_17)
+target_compile_options(doomsday PRIVATE -Wall -Wextra -Wpedantic)
+find_library(gles-lib GLESv3)
+target_link_libraries(doomsday PRIVATE ${gles-lib})
