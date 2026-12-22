@@ -86,6 +86,8 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         float meter;
         float clipTime;
         float actionTime;
+        float actionDuration;
+        float vertical;
         float hitAt;
         float attackDamage;
         float attackRange;
@@ -290,7 +292,9 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
     private void resetFighter(Fighter fighter) {
         fighter.action = IDLE;
         fighter.actionTime = 0f;
+        fighter.actionDuration = 0f;
         fighter.clipTime = 0f;
+        fighter.vertical = 0f;
         fighter.hitAt = 0f;
         fighter.attackDamage = 0f;
         fighter.attackRange = 0f;
@@ -368,14 +372,22 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         if (f.actionTime > 0f) {
             f.actionTime = Math.max(0f, f.actionTime - dt);
             f.clipTime += dt;
+            if (f.action == JUMP && f.actionDuration > 0f) {
+                float phase = clamp(f.clipTime / f.actionDuration, 0f, 1f);
+                f.vertical = 0.82f * 4f * phase * (1f - phase);
+            } else {
+                f.vertical = 0f;
+            }
             if (f.actionTime <= 0f && f.action != IDLE && f.action != WALK && f.action != RUN) {
                 f.action = IDLE;
                 f.blocking = false;
                 f.airborne = false;
+                f.vertical = 0f;
                 f.attackPending = false;
             }
         } else if (f.action == IDLE || f.action == WALK || f.action == RUN || f.action == BLOCK) {
             f.clipTime += dt;
+            f.vertical = 0f;
         }
     }
 
@@ -561,6 +573,7 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
         fighter.action = action;
         fighter.clipTime = 0f;
         fighter.actionTime = duration;
+        fighter.actionDuration = duration;
         fighter.hitAt = hitAt;
         fighter.attackDamage = damage;
         fighter.attackRange = range;
@@ -665,25 +678,26 @@ public final class FightGameView extends FrameLayout implements Choreographer.Fr
             if (index == null) return;
         }
         float duration = Math.max(0.05f, animator.getAnimationDuration(index));
-        float time = Math.min(f.clipTime, duration);
+        boolean looping = action == IDLE || action == WALK || action == RUN || action == BLOCK;
+        float time = looping ? (f.clipTime % duration) : Math.min(f.clipTime, duration);
         animator.applyAnimation(index, time);
     }
 
     private void applyRootTransforms() {
         if (!rendererReady || viewer == null) return;
         TransformManager tm = viewer.getEngine().getTransformManager();
-        tm.setTransform(playerRootInstance, rootMatrix(player.x, (float)Math.PI * 0.5f));
-        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, (float)-Math.PI * 0.5f));
+        tm.setTransform(playerRootInstance, rootMatrix(player.x, player.vertical, (float)Math.PI * 0.5f));
+        tm.setTransform(cpuRootInstance, rootMatrix(cpu.x, cpu.vertical, (float)-Math.PI * 0.5f));
     }
 
-    private float[] rootMatrix(float x, float yaw) {
+    private float[] rootMatrix(float x, float y, float yaw) {
         float c = (float)Math.cos(yaw);
         float s = (float)Math.sin(yaw);
         return new float[] {
                 c, 0f, -s, 0f,
                 0f, 1f, 0f, 0f,
                 s, 0f, c, 0f,
-                x, 0f, 0f, 1f
+                x, y, 0f, 1f
         };
     }
 
